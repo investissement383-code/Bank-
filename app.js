@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
   getFirestore, doc, setDoc, collection, query, where, getDocs, limit,
-  orderBy, onSnapshot, runTransaction, addDoc, updateDoc, serverTimestamp
+  orderBy, onSnapshot, runTransaction, addDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -202,7 +202,7 @@ authForm.addEventListener("submit", async (e) => {
 
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       const accountNumber = (countryObj.region === "Europe" ? "EU-" : "AF-") + Math.floor(10000000 + Math.random() * 90000000);
-      const initialBalance = countryObj.region === "Europe" ? 100 : 10000;
+      const initialBalance = 0;
 
       await setDoc(doc(db, "users", cred.user.uid), {
         uid: cred.user.uid,
@@ -214,16 +214,6 @@ authForm.addEventListener("submit", async (e) => {
         currency: countryObj.currency,
         accountNumber,
         balance: initialBalance,
-        createdAt: serverTimestamp()
-      });
-
-      await addDoc(collection(db, "transactions"), {
-        userId: cred.user.uid,
-        type: "credit",
-        amount: initialBalance,
-        currency: countryObj.currency,
-        label: "Solde initial de bienvenue",
-        status: "validé",
         createdAt: serverTimestamp()
       });
     } else {
@@ -434,27 +424,6 @@ document.getElementById("payout-form").addEventListener("submit", async (e) => {
     msgEl.textContent = err.message;
     msgEl.classList.add("text-red-400");
   }
-});
-
-// Crédit de test
-document.getElementById("simulate-deposit-btn").addEventListener("click", async () => {
-  if (!currentUserData) return;
-  const bonus = currentUserData.region === "Europe" ? 50 : 5000;
-  const userRef = doc(db, "users", currentUserData.uid);
-
-  await updateDoc(userRef, {
-    balance: Number(currentUserData.balance) + bonus
-  });
-
-  await addDoc(collection(db, "transactions"), {
-    userId: currentUserData.uid,
-    type: "credit",
-    amount: bonus,
-    currency: currentUserData.currency,
-    label: "Crédit de test",
-    status: "validé",
-    createdAt: serverTimestamp()
-  });
 });
 
 // ADMIN : Chargement des demandes de retrait / virement
