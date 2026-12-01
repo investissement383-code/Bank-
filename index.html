@@ -88,7 +88,6 @@
         <p id="payout-subtitle" class="text-xs text-slate-400 mb-4"></p>
 
         <form id="payout-form" class="space-y-3">
-          <!-- Champs Afrique (MoMo) -->
           <div id="momo-fields" class="hidden space-y-3">
             <select id="momo-operator" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
               <option value="MTN MoMo">MTN MoMo</option>
@@ -102,7 +101,6 @@
             <input type="tel" id="momo-phone" placeholder="Numéro MoMo (ex: +229 01 90 00 00 00)" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
           </div>
 
-          <!-- Champs Europe (Banque réelle) -->
           <div id="bank-fields" class="hidden space-y-3">
             <input type="text" id="bank-iban" placeholder="IBAN (ex: FR76 3000 6000 0112 3456 7890 189)" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
             <input type="text" id="bank-bic" placeholder="Code BIC / SWIFT (ex: BNPAFRPPXXX)" class="w-full p-2.5 rounded-lg bg-slate-700 border border-slate-600 text-sm">
@@ -114,6 +112,30 @@
             Valider la demande
           </button>
         </form>
+
+        <!-- BLOC DE PROGRESSION À 4 PALIERS (25%, 50%, 75%, 100%) -->
+        <div id="payout-verification-box" class="hidden mt-4 p-4 rounded-xl bg-slate-900/90 border border-amber-500/50 space-y-3">
+          <div class="flex justify-between items-center text-xs font-semibold">
+            <span id="payout-progress-label" class="text-amber-300">Étape 1/4 : 25%</span>
+            <span id="payout-progress-percent" class="text-amber-300">25%</span>
+          </div>
+          <div class="w-full bg-slate-700 rounded-full h-2.5 overflow-hidden">
+            <div id="payout-progress-bar" class="bg-amber-400 h-2.5 rounded-full transition-all duration-300" style="width: 25%"></div>
+          </div>
+          <p id="payout-step-instruction" class="text-xs text-slate-300">
+            Virement arrêté à <strong>25%</strong>. Demandez le code de l'étape 1 à l'administrateur :
+          </p>
+          <div class="flex gap-2">
+            <input type="text" id="payout-auth-code-input" maxlength="8" placeholder="Code admin" class="flex-1 p-2.5 rounded-lg bg-slate-800 border border-slate-600 text-sm uppercase tracking-widest">
+            <button type="button" id="verify-payout-code-btn" class="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold px-4 py-2.5 rounded-lg text-xs transition">
+              Valider le code
+            </button>
+          </div>
+          <button type="button" id="cancel-payout-btn" class="text-xs text-rose-400 hover:underline">
+            Annuler ce transfert
+          </button>
+        </div>
+
         <p id="payout-msg" class="text-xs mt-2 hidden"></p>
       </div>
     </div>
@@ -127,14 +149,14 @@
     </div>
   </div>
 
-  <!-- ESPACE ADMINISTRATEUR (VISIBLE UNIQUEMENT POUR role === "admin") -->
+  <!-- ESPACE ADMINISTRATEUR -->
   <div id="admin-section" class="hidden max-w-5xl mx-auto px-4 pb-12 md:px-8">
     <div class="bg-slate-800/90 p-6 rounded-2xl border border-amber-500/40 shadow-xl space-y-8">
       <div class="flex flex-wrap justify-between items-center gap-4 pb-4 border-b border-slate-700">
         <div>
           <span class="text-xs uppercase tracking-wider bg-amber-500/20 text-amber-300 px-2.5 py-1 rounded-full font-semibold">Administration</span>
-          <h2 class="text-xl font-bold text-white mt-2">Clients, crédits & demandes de retrait / virement</h2>
-          <p class="text-xs text-slate-400">Consultez les comptes clients, créditez un solde et traitez les demandes en attente.</p>
+          <h2 class="text-xl font-bold text-white mt-2">Clients, 4 codes (25% / 50% / 75% / 100%) & retraits</h2>
+          <p class="text-xs text-slate-400">Envoyez chacun des 4 codes au client à mesure que le transfert avance.</p>
         </div>
         <div id="admin-feedback" class="text-xs font-medium hidden"></div>
       </div>
