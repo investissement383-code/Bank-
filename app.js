@@ -9,19 +9,19 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "TA_CLE_API",
-  authDomain: "TON_PROJET.firebaseapp.com",
-  projectId: "TON_PROJET_ID",
-  storageBucket: "TON_PROJET.appspot.com",
-  messagingSenderId: "TON_SENDER_ID",
-  appId: "TON_APP_ID"
+  apiKey: "AIzaSyAc0ELPUlnX1BiyAhQh7BCSZmAiXqfp8s0",
+  authDomain: "bank-7f1a4.firebaseapp.com",
+  projectId: "bank-7f1a4",
+  storageBucket: "bank-7f1a4.firebasestorage.app",
+  messagingSenderId: "568923199926",
+  appId: "1:568923199926:web:fda270730a96f4e960c917"
 };
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// Tous les pays d'Afrique (54) et d'Europe (44)
+// Tous les pays d'Afrique (54) et d'Europe (46)
 const COUNTRIES = [
   // AFRIQUE
   { name: "Afrique du Sud", region: "Afrique", currency: "ZAR" },
@@ -80,7 +80,7 @@ const COUNTRIES = [
   { name: "Zimbabwe", region: "Afrique", currency: "ZWL" },
 
   // EUROPE
-  { name: "Albanie", region: "Europe", currency: "EUR" },
+  { name: "Albanie", region: "Europe", currency: "ALL" },
   { name: "Allemagne", region: "Europe", currency: "EUR" },
   { name: "Andorre", region: "Europe", currency: "EUR" },
   { name: "Autriche", region: "Europe", currency: "EUR" },
@@ -139,6 +139,8 @@ COUNTRIES.forEach((c) => {
 
 let isRegisterMode = false;
 let currentUserData = null;
+let unsubscribeUser = null;
+let unsubscribeTx = null;
 
 const authSection = document.getElementById("auth-section");
 const dashboardSection = document.getElementById("dashboard-section");
@@ -146,6 +148,23 @@ const authForm = document.getElementById("auth-form");
 const authToggleBtn = document.getElementById("auth-toggle-btn");
 const registerFields = document.getElementById("register-fields");
 const authError = document.getElementById("auth-error");
+
+function translateAuthError(code) {
+  switch (code) {
+    case "auth/email-already-in-use":
+      return "Cette adresse e-mail est déjà utilisée.";
+    case "auth/invalid-email":
+      return "Adresse e-mail invalide.";
+    case "auth/weak-password":
+      return "Le mot de passe doit contenir au moins 6 caractères.";
+    case "auth/user-not-found":
+    case "auth/wrong-password":
+    case "auth/invalid-credential":
+      return "E-mail ou mot de passe incorrect.";
+    default:
+      return "Erreur d'authentification. Veuillez réessayer.";
+  }
+}
 
 authToggleBtn.addEventListener("click", () => {
   isRegisterMode = !isRegisterMode;
@@ -200,7 +219,7 @@ authForm.addEventListener("submit", async (e) => {
       await signInWithEmailAndPassword(auth, email, password);
     }
   } catch (err) {
-    authError.textContent = err.message;
+    authError.textContent = err.code ? translateAuthError(err.code) : err.message;
     authError.classList.remove("hidden");
   }
 });
@@ -208,11 +227,21 @@ authForm.addEventListener("submit", async (e) => {
 document.getElementById("logout-btn").addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, (user) => {
+  if (unsubscribeUser) {
+    unsubscribeUser();
+    unsubscribeUser = null;
+  }
+  if (unsubscribeTx) {
+    unsubscribeTx();
+    unsubscribeTx = null;
+  }
+
   if (user) {
     authSection.classList.add("hidden");
     dashboardSection.classList.remove("hidden");
     loadUserDashboard(user.uid);
   } else {
+    currentUserData = null;
     authSection.classList.remove("hidden");
     dashboardSection.classList.add("hidden");
   }
@@ -251,7 +280,7 @@ function configurePayoutUI(region) {
 }
 
 function loadUserDashboard(uid) {
-  onSnapshot(doc(db, "users", uid), (docSnap) => {
+  unsubscribeUser = onSnapshot(doc(db, "users", uid), (docSnap) => {
     if (!docSnap.exists()) return;
     currentUserData = docSnap.data();
 
@@ -271,7 +300,7 @@ function loadUserDashboard(uid) {
     orderBy("createdAt", "desc")
   );
 
-  onSnapshot(q, (snapshot) => {
+  unsubscribeTx = onSnapshot(q, (snapshot) => {
     const list = document.getElementById("transactions-list");
     if (snapshot.empty) {
       list.innerHTML = `<p class="text-sm text-slate-400">Aucune opération récente.</p>`;
