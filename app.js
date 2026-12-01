@@ -4,7 +4,7 @@ import {
   onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
-  getFirestore, doc, setDoc, collection, query, where,
+  getFirestore, doc, setDoc, collection, query, where, getDocs, limit,
   orderBy, onSnapshot, runTransaction, addDoc, updateDoc, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
@@ -141,9 +141,13 @@ let isRegisterMode = false;
 let currentUserData = null;
 let unsubscribeUser = null;
 let unsubscribeTx = null;
+let unsubscribeAdminPayouts = null;
 
 const authSection = document.getElementById("auth-section");
 const dashboardSection = document.getElementById("dashboard-section");
+const adminSection = document.getElementById("admin-section");
+const adminPayoutsList = document.getElementById("admin-payouts-list");
+const adminFeedback = document.getElementById("admin-feedback");
 const authForm = document.getElementById("auth-form");
 const authToggleBtn = document.getElementById("auth-toggle-btn");
 const registerFields = document.getElementById("register-fields");
@@ -164,6 +168,12 @@ function translateAuthError(code) {
     default:
       return "Erreur d'authentification. Veuillez réessayer.";
   }
+}
+
+function showAdminFeedback(message, isError = false) {
+  adminFeedback.textContent = message;
+  adminFeedback.className = `text-xs font-medium ${isError ? "text-rose-400" : "text-emerald-400"}`;
+  adminFeedback.classList.remove("hidden");
 }
 
 authToggleBtn.addEventListener("click", () => {
@@ -198,6 +208,7 @@ authForm.addEventListener("submit", async (e) => {
         uid: cred.user.uid,
         fullname,
         email,
+        role: "user",
         country: countryObj.name,
         region: countryObj.region,
         currency: countryObj.currency,
@@ -235,6 +246,10 @@ onAuthStateChanged(auth, (user) => {
     unsubscribeTx();
     unsubscribeTx = null;
   }
+  if (unsubscribeAdminPayouts) {
+    unsubscribeAdminPayouts();
+    unsubscribeAdminPayouts = null;
+  }
 
   if (user) {
     authSection.classList.add("hidden");
@@ -242,6 +257,7 @@ onAuthStateChanged(auth, (user) => {
     loadUserDashboard(user.uid);
   } else {
     currentUserData = null;
+    adminSection.classList.add("hidden");
     authSection.classList.remove("hidden");
     dashboardSection.classList.add("hidden");
   }
@@ -279,6 +295,18 @@ function configurePayoutUI(region) {
   }
 }
 
+function toggleAdminPanel(userData) {
+  const isAdmin = userData && userData.role === "admin";
+  adminSection.classList.toggle("hidden", !isAdmin);
+
+  if (isAdmin && !unsubscribeAdminPayouts) {
+    loadAdminPayouts();
+  } else if (!isAdmin && unsubscribeAdminPayouts) {
+    unsubscribeAdminPayouts();
+    unsubscribeAdminPayouts = null;
+  }
+}
+
 function loadUserDashboard(uid) {
   unsubscribeUser = onSnapshot(doc(db, "users", uid), (docSnap) => {
     if (!docSnap.exists()) return;
@@ -292,6 +320,7 @@ function loadUserDashboard(uid) {
     document.getElementById("user-region").textContent = currentUserData.region;
 
     configurePayoutUI(currentUserData.region);
+    toggleAdminPanel(currentUserData);
   });
 
   const q = query(
@@ -426,4 +455,177 @@ document.getElementById("simulate-deposit-btn").addEventListener("click", async 
     status: "validé",
     createdAt: serverTimestamp()
   });
+});
+
+// ADMIN : Chargement des demandes de retrait / virement
+function loadAdminPayouts() {
+  const q = query(
+    collection(db, "payout_requests"),
+    orderBy("createdAt", "desc"),
+    limit(50)
+  );
+
+  unsubscribeAdminPayouts = onSnapshot(q, (snapshot) => {
+    if (snapshot.empty) {
+      adminPayoutsList.innerHTML = `<p class="text-sm text-slate-400">Aucune demande de retrait ou de virement.</p>`;
+      return;
+    }
+
+    adminPayoutsList.innerHTML = "";
+    snapshot.forEach((docSnap) => {
+      const req = docSnap.data();
+      const id = docSnap.id;
+      const isPending = req.status === "en_attente";
+
+      const destinationHtml = req.region === "Europe"
+        ? `<p class="text-xs text-slate-300 mt-1"><strong>IBAN :</strong> ${req.iban || "-"} • <strong>BIC :</strong> ${req.bic || "-"}</p>`
+        : `<p class="text-xs text-slate-300 mt-1"><strong>Opérateur :</strong> ${req.operator || "-"} • <strong>N° MoMo :</strong> ${req.phone || "-"}</p>`;
+
+      const badgeClass =
+        req.status === "payé"
+          ? "bg-emerald-500/20 text-emerald-300"
+          : req.status === "rejeté"
+          ? "bg-rose-500/20 text-rose-300"
+          : "bg-amber-500/20 text-amber-300";
+
+      adminPayoutsList.innerHTML += `
+        <div class="p-4 bg-slate-900/70 rounded-xl border border-slate-700 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-white text-sm">${req.fullname}</span>
+              <span class="text-xs text-slate-400">(${req.email} • ${req.country})</span>
+              <span class="text-xs px-2 py-0.5 rounded-full font-medium ${badgeClass}">${req.status}</span>
+            </div>
+            <p class="text-sm font-bold text-emerald-400 mt-1">
+              Montant : ${Number(req.amount).toLocaleString("fr-FR")} ${req.currency || ""}
+            </p>
+            ${destinationHtml}
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              data-action="approve"
+              data-id="${id}"
+              ${!isPending ? "disabled" : ""}
+              class="admin-action-btn px-3 py-2 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-900 transition"
+            >
+              Marquer payé
+            </button>
+            <button
+              data-action="reject"
+              data-id="${id}"
+              ${!isPending ? "disabled" : ""}
+              class="admin-action-btn px-3 py-2 rounded-lg text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 disabled:opacity-40 disabled:cursor-not-allowed text-rose-300 transition"
+            >
+              Rejeter & rembourser
+            </button>
+          </div>
+        </div>
+      `;
+    });
+  });
+}
+
+// ADMIN : Validation ou rejet d'une demande
+adminPayoutsList.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".admin-action-btn");
+  if (!btn) return;
+
+  const requestId = btn.dataset.id;
+  const action = btn.dataset.action;
+
+  try {
+    await runTransaction(db, async (transaction) => {
+      const reqRef = doc(db, "payout_requests", requestId);
+      const reqSnap = await transaction.get(reqRef);
+      if (!reqSnap.exists()) throw new Error("Demande introuvable.");
+
+      const reqData = reqSnap.data();
+      if (reqData.status !== "en_attente") {
+        throw new Error("Cette demande a déjà été traitée.");
+      }
+
+      if (action === "approve") {
+        transaction.update(reqRef, {
+          status: "payé",
+          processedAt: serverTimestamp()
+        });
+      } else if (action === "reject") {
+        const userRef = doc(db, "users", reqData.userId);
+        const userSnap = await transaction.get(userRef);
+        if (!userSnap.exists()) throw new Error("Compte utilisateur introuvable.");
+
+        const currentBal = Number(userSnap.data().balance || 0);
+        const refundAmount = Number(reqData.amount || 0);
+
+        transaction.update(userRef, {
+          balance: currentBal + refundAmount
+        });
+        transaction.update(reqRef, {
+          status: "rejeté",
+          processedAt: serverTimestamp()
+        });
+
+        const txRef = doc(collection(db, "transactions"));
+        transaction.set(txRef, {
+          userId: reqData.userId,
+          type: "credit",
+          amount: refundAmount,
+          currency: reqData.currency || "",
+          label: `Remboursement suite au rejet de la demande (${reqData.country})`,
+          status: "validé",
+          createdAt: serverTimestamp()
+        });
+      }
+    });
+
+    showAdminFeedback(
+      action === "approve"
+        ? "Demande marquée comme payée."
+        : "Demande rejetée et solde remboursé au client."
+    );
+  } catch (err) {
+    showAdminFeedback(err.message, true);
+  }
+});
+
+// ADMIN : Créditer manuellement un client par e-mail
+document.getElementById("admin-credit-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const clientEmail = document.getElementById("admin-client-email").value.trim().toLowerCase();
+  const amount = parseFloat(document.getElementById("admin-credit-amount").value);
+
+  try {
+    if (isNaN(amount) || amount <= 0) throw new Error("Montant invalide.");
+
+    const q = query(collection(db, "users"), where("email", "==", clientEmail), limit(1));
+    const snap = await getDocs(q);
+    if (snap.empty) throw new Error("Aucun client trouvé avec cet e-mail.");
+
+    const targetDoc = snap.docs[0];
+    const targetData = targetDoc.data();
+
+    await runTransaction(db, async (transaction) => {
+      const userRef = doc(db, "users", targetDoc.id);
+      const userSnap = await transaction.get(userRef);
+      const currentBal = Number(userSnap.data().balance || 0);
+      transaction.update(userRef, { balance: currentBal + amount });
+
+      const txRef = doc(collection(db, "transactions"));
+      transaction.set(txRef, {
+        userId: targetDoc.id,
+        type: "credit",
+        amount,
+        currency: targetData.currency || "",
+        label: "Crédit effectué par l'administration",
+        status: "validé",
+        createdAt: serverTimestamp()
+      });
+    });
+
+    showAdminFeedback(`Compte de ${targetData.fullname} crédité de ${amount.toLocaleString("fr-FR")} ${targetData.currency || ""}.`);
+    document.getElementById("admin-credit-form").reset();
+  } catch (err) {
+    showAdminFeedback(err.message, true);
+  }
 });
